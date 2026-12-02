@@ -14,12 +14,12 @@ fn main() {
     );
 
     let distance = program_distance(&instructions);
-    println!("program distance: {}", distance.to_string().green());
+    println!("\nprogram distance: {}", distance.to_string().green());
 
     // --- Part Two ---
     let longest_distance = find_longest(&instructions);
     println!(
-        "longest rearranged distance: {}",
+        "\nlongest rearranged distance: {}",
         longest_distance.to_string().green()
     );
 }
