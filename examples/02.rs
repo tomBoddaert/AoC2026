@@ -24,15 +24,44 @@ fn main() {
     );
 }
 
-// 0 1 2 3 4 5
-// r o y g b v
-const PERIOD: usize = 6;
-const COLOURS: [char; PERIOD] = ['r', 'o', 'y', 'g', 'b', 'v'];
-fn colour_to_code(colour: char) -> usize {
-    let Some(code) = COLOURS.into_iter().position(|c| c == colour) else {
-        panic!("invalid colour code '{colour}'");
-    };
-    code
+const PERIOD: usize = Colour::Violet as usize + 1;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Colour {
+    Red = 0,
+    Orange = 1,
+    Yellow = 2,
+    Green = 3,
+    Blue = 4,
+    Violet = 5,
+}
+impl Colour {
+    fn from_char(colour: char) -> Self {
+        match colour {
+            'r' => Colour::Red,
+            'o' => Colour::Orange,
+            'y' => Colour::Yellow,
+            'g' => Colour::Green,
+            'b' => Colour::Blue,
+            'v' => Colour::Violet,
+            _ => panic!("invalid colour code '{colour}'"),
+        }
+    }
+
+    fn from_number(number: usize) -> Self {
+        match number {
+            0 => Colour::Red,
+            1 => Colour::Orange,
+            2 => Colour::Yellow,
+            3 => Colour::Green,
+            4 => Colour::Blue,
+            5 => Colour::Violet,
+            _ => panic!("invalid colour number '{number}'"),
+        }
+    }
+
+    fn distance_to_next(self, to: Self) -> usize {
+        PERIOD - sub_mod_period(self as usize, to as usize)
+    }
 }
 
 // f t s
@@ -53,18 +82,13 @@ fn colour_to_code(colour: char) -> usize {
 // s = n - c (mod P)
 //     0 -> P
 
-fn step_size(from: usize, to: usize) -> usize {
-    let difference = sub_mod_period(to, from);
-    if difference == 0 { PERIOD } else { difference }
-}
-
 fn program_distance(program: &str) -> usize {
-    let mut current = 0; // r
+    let mut current = Colour::Red;
     let mut distance = 0;
 
     for instruction in program.chars().filter(not_newline) {
-        let next = colour_to_code(instruction);
-        distance += step_size(current, next);
+        let next = Colour::from_char(instruction);
+        distance += current.distance_to_next(next);
         current = next;
     }
 
@@ -75,23 +99,23 @@ fn find_longest(program: &str) -> usize {
     let mut instruction_counts: [usize; PERIOD] = [0; _];
 
     for instruction in program.chars().filter(not_newline) {
-        let code = colour_to_code(instruction);
-        instruction_counts[code] += 1;
+        let colour = Colour::from_char(instruction);
+        instruction_counts[colour as usize] += 1;
     }
 
-    let mut current = 0; // r
+    let mut current = Colour::Red;
     let mut distance = 0;
 
     'outer: loop {
         for i in 0..PERIOD {
-            let code = sub_mod_period(current, i);
-            let Some(ic) = instruction_counts[code].checked_sub(1) else {
+            let colour_n = sub_mod_period(current as usize, i);
+            let Some(ic) = instruction_counts[colour_n].checked_sub(1) else {
                 continue;
             };
-            instruction_counts[code] = ic;
+            instruction_counts[colour_n] = ic;
 
             distance += PERIOD - i;
-            current = code;
+            current = Colour::from_number(colour_n);
             continue 'outer;
         }
         break;
