@@ -7,6 +7,8 @@ use nom::{
     multi::many0,
 };
 
+use crate::input_path;
+
 pub struct LineSeperatedNumbers {}
 
 pub fn line_seperated_numbers<T, E: ParseError<T>>(input: T) -> IResult<T, Vec<u64>, E>
@@ -33,11 +35,5 @@ pub fn line_seperated_numbers_file<P: AsRef<Path>>(path: P) -> Vec<u64> {
 }
 
 pub fn line_seperated_numbers_input(id: &str) -> Vec<u64> {
-    let prefix = Path::new("./inputs/");
-
-    let mut path = prefix.to_owned();
-    path.push(id);
-    path.set_extension("txt");
-
-    line_seperated_numbers_file(path)
+    line_seperated_numbers_file(input_path(id))
 }

@@ -1,6 +1,37 @@
-use std::cmp::Ordering;
+use std::{
+    cmp::Ordering,
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub mod parse;
+
+pub fn input_path(id: &str) -> PathBuf {
+    let prefix = Path::new("./inputs/");
+
+    let mut path = prefix.to_owned();
+    path.push(id);
+    path.set_extension("txt");
+
+    path
+}
+
+pub fn read_input(id: &str) -> String {
+    let path = input_path(id);
+
+    let bytes = match fs::read(&path) {
+        Ok(value) => value,
+        Err(err) => match err.kind() {
+            std::io::ErrorKind::NotFound => panic!("File not found at '{}'", path.display()),
+            _ => panic!("Failed to read file ({err})"),
+        },
+    };
+
+    match String::from_utf8(bytes) {
+        Ok(value) => value,
+        Err(err) => panic!("invalid utf8 in input '{id}' ('{}', {err})", path.display()),
+    }
+}
 
 pub fn n_lowest_by<T, I, C>(n: usize, i: I, c: C) -> Vec<T>
 where
