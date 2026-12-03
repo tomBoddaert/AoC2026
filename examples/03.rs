@@ -1,4 +1,4 @@
-use std::{collections::HashSet, hash::Hash};
+use std::{collections::HashSet, hash::Hash, ops::Add};
 
 use aoc_2026::read_input;
 use colored::Colorize;
@@ -26,7 +26,43 @@ fn main() {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct Position(usize, usize);
+struct Position {
+    x: i32,
+    y: i32,
+}
+impl Add for Position {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        Self {
+            x: self.x + rhs.x,
+            y: self.y + rhs.y,
+        }
+    }
+}
+impl Position {
+    fn square_positions(self, size: i32) -> [Self; 3] {
+        [
+            self + Self { x: size, y: 0 },
+            self + Self { x: 0, y: size },
+            self + Self { x: size, y: size },
+        ]
+    }
+
+    fn rotated_square_positions(self, delta: Self) -> [Self; 3] {
+        [
+            self + delta,
+            self + Self {
+                x: delta.x - delta.y,
+                y: delta.x + delta.y,
+            },
+            self + Self {
+                x: -delta.y,
+                y: delta.x,
+            },
+        ]
+    }
+}
 
 #[derive(Clone, Debug)]
 struct Map {
@@ -57,7 +93,10 @@ impl Map {
             for (x, contents) in row.chars().enumerate() {
                 match contents {
                     '#' => {
-                        trees.insert(Position(x, y));
+                        trees.insert(Position {
+                            x: x.try_into().expect("width too large"),
+                            y: y.try_into().expect("height too large"),
+                        });
                     }
                     '.' => {}
                     c => panic!("invalid grid entry '{c}' ({x}, {y})"),
@@ -69,15 +108,18 @@ impl Map {
 
         Self {
             trees,
-            size: Position(width, height),
+            size: Position {
+                x: width.try_into().expect("width too large"),
+                y: height.try_into().expect("height too large"),
+            },
         }
     }
 
-    fn width(&self) -> usize {
-        self.size.0
+    fn width(&self) -> i32 {
+        self.size.x
     }
-    fn height(&self) -> usize {
-        self.size.1
+    fn height(&self) -> i32 {
+        self.size.y
     }
 
     fn all_trees<'i, I: IntoIterator<Item = &'i Position>>(&self, positions: I) -> bool {
@@ -89,8 +131,7 @@ impl Map {
     fn iter_squares(&self) -> SquaresIter<'_> {
         SquaresIter {
             map: self,
-            y0: 0,
-            x0: 0,
+            initial: Position { x: 0, y: 0 },
             size: 1,
         }
     }
@@ -102,10 +143,8 @@ impl Map {
     fn iter_rotated_squares(&self) -> RotatedSquaresIter<'_> {
         RotatedSquaresIter {
             map: self,
-            y0: 0,
-            x0: 0,
-            dy: 0,
-            dx: 1,
+            initial: Position { x: 0, y: 0 },
+            delta: Position { x: 1, y: 0 },
         }
     }
 
@@ -116,30 +155,25 @@ impl Map {
 
 struct SquaresIter<'map> {
     map: &'map Map,
-    y0: usize,
-    x0: usize,
-    size: usize,
+    initial: Position,
+    size: i32,
 }
 impl Iterator for SquaresIter<'_> {
-    type Item = (Position, usize);
+    type Item = (Position, i32);
 
     fn next(&mut self) -> Option<Self::Item> {
-        let Self { map, y0, x0, size } = self;
+        let Self { map, initial, size } = self;
 
         loop {
-            if *y0 == map.height() {
+            if initial.y == map.height() {
                 return None;
             }
 
-            let initial_tree = map.trees.contains(&Position(*x0, *y0));
-            while initial_tree && *size < (map.height() - *y0).min(map.width() - *x0) {
+            let initial_tree = map.trees.contains(initial);
+            while initial_tree && *size < (map.height() - initial.y).min(map.width() - initial.x) {
                 let result = map
-                    .all_trees(&[
-                        Position(*x0 + *size, *y0),
-                        Position(*x0 + *size, *y0 + *size),
-                        Position(*x0, *y0 + *size),
-                    ])
-                    .then_some((Position(*x0, *y0), *size));
+                    .all_trees(&initial.square_positions(*size))
+                    .then_some((*initial, *size));
 
                 *size += 1;
 
@@ -148,10 +182,12 @@ impl Iterator for SquaresIter<'_> {
                 }
             }
 
-            *x0 += 1;
-            if *x0 == map.width() {
-                *y0 += 1;
-                *x0 = 0;
+            initial.x += 1;
+            if initial.x == map.width() {
+                *initial = Position {
+                    x: 0,
+                    y: initial.y + 1,
+                };
             }
             *size = 1;
         }
@@ -179,10 +215,8 @@ impl Iterator for SquaresIter<'_> {
 // ```
 struct RotatedSquaresIter<'map> {
     map: &'map Map,
-    y0: usize,
-    x0: usize,
-    dy: usize,
-    dx: usize,
+    initial: Position,
+    delta: Position,
 }
 impl Iterator for RotatedSquaresIter<'_> {
     type Item = (Position, Position);
@@ -190,46 +224,45 @@ impl Iterator for RotatedSquaresIter<'_> {
     fn next(&mut self) -> Option<Self::Item> {
         let Self {
             map,
-            y0,
-            x0,
-            dy,
-            dx,
+            initial,
+            delta,
         } = self;
 
         loop {
-            if *y0 == map.height() {
+            if initial.y == map.height() {
                 return None;
             }
 
-            let initial_tree = map.trees.contains(&Position(*x0, *y0));
-            while initial_tree && *dy <= *x0 {
-                while *dx + *dy < map.height() - *y0 && *dx < map.width() - *x0 {
+            let initial_tree = map.trees.contains(initial);
+            while initial_tree && delta.y <= initial.x {
+                while delta.x + delta.y < map.height() - initial.y
+                    && delta.x < map.width() - initial.x
+                {
                     let result = map
-                        .all_trees(&[
-                            Position(*x0 + *dx, *y0 + *dy),
-                            Position(*x0 + *dx - *dy, *y0 + *dx + *dy),
-                            Position(*x0 - *dy, *y0 + *dx),
-                        ])
-                        .then_some((Position(*x0, *y0), Position(*dx, *dy)));
+                        .all_trees(&initial.rotated_square_positions(*delta))
+                        .then_some((*initial, *delta));
 
-                    *dx += 1;
+                    delta.x += 1;
 
                     if result.is_some() {
                         return result;
                     }
                 }
 
-                *dx = 1;
-                *dy += 1;
+                *delta = Position {
+                    x: 1,
+                    y: delta.y + 1,
+                };
             }
 
-            *x0 += 1;
-            if *x0 == map.width() {
-                *y0 += 1;
-                *x0 = 0;
+            initial.x += 1;
+            if initial.x == map.width() {
+                *initial = Position {
+                    x: 0,
+                    y: initial.y + 1,
+                };
             }
-            *dy = 0;
-            *dx = 1;
+            *delta = Position { x: 1, y: 0 };
         }
     }
 }
@@ -297,12 +330,12 @@ mod test {
     fn parse_1_0() {
         let mut map = Map::parse(CASE_1_0);
 
-        assert_eq!(map.size, Position(5, 5));
+        assert_eq!(map.size, Position { x: 5, y: 5 });
 
-        assert!(map.trees.remove(&Position(0, 0)));
-        assert!(map.trees.remove(&Position(4, 0)));
-        assert!(map.trees.remove(&Position(0, 4)));
-        assert!(map.trees.remove(&Position(4, 4)));
+        assert!(map.trees.remove(&Position { x: 0, y: 0 }));
+        assert!(map.trees.remove(&Position { x: 4, y: 0 }));
+        assert!(map.trees.remove(&Position { x: 0, y: 4 }));
+        assert!(map.trees.remove(&Position { x: 4, y: 4 }));
         assert!(map.trees.is_empty());
     }
 
@@ -310,15 +343,15 @@ mod test {
     fn parse_2_1() {
         let mut map = Map::parse(CASE_2_1);
 
-        assert_eq!(map.size, Position(5, 5));
+        assert_eq!(map.size, Position { x: 5, y: 5 });
 
-        assert!(map.trees.remove(&Position(0, 0)));
-        assert!(map.trees.remove(&Position(4, 0)));
-        assert!(map.trees.remove(&Position(2, 2)));
-        assert!(map.trees.remove(&Position(4, 2)));
-        assert!(map.trees.remove(&Position(0, 4)));
-        assert!(map.trees.remove(&Position(2, 4)));
-        assert!(map.trees.remove(&Position(4, 4)));
+        assert!(map.trees.remove(&Position { x: 0, y: 0 }));
+        assert!(map.trees.remove(&Position { x: 4, y: 0 }));
+        assert!(map.trees.remove(&Position { x: 2, y: 2 }));
+        assert!(map.trees.remove(&Position { x: 4, y: 2 }));
+        assert!(map.trees.remove(&Position { x: 0, y: 4 }));
+        assert!(map.trees.remove(&Position { x: 2, y: 4 }));
+        assert!(map.trees.remove(&Position { x: 4, y: 4 }));
         assert!(map.trees.is_empty());
     }
 
@@ -327,7 +360,7 @@ mod test {
         let map = Map::parse(CASE_1_0);
 
         let squares = map.iter_squares().collect::<Vec<_>>();
-        assert_eq!(&squares, &[(Position(0, 0), 4)]);
+        assert_eq!(&squares, &[(Position { x: 0, y: 0 }, 4)]);
     }
 
     #[test]
@@ -335,7 +368,7 @@ mod test {
         let map = Map::parse(CASE_1_3);
 
         let squares = map.iter_squares().collect::<Vec<_>>();
-        assert_eq!(&squares, &[(Position(1, 1), 3)]);
+        assert_eq!(&squares, &[(Position { x: 1, y: 1 }, 3)]);
     }
 
     #[test]
@@ -346,11 +379,11 @@ mod test {
         assert_eq!(
             &squares,
             &[
-                (Position(0, 0), 2),
-                (Position(0, 0), 4),
-                (Position(2, 0), 2),
-                (Position(0, 2), 2),
-                (Position(2, 2), 2),
+                (Position { x: 0, y: 0 }, 2),
+                (Position { x: 0, y: 0 }, 4),
+                (Position { x: 2, y: 0 }, 2),
+                (Position { x: 0, y: 2 }, 2),
+                (Position { x: 2, y: 2 }, 2),
             ],
         );
     }
@@ -449,7 +482,10 @@ mod test {
         let map = Map::parse(CASE_R1_0);
 
         let squares = map.iter_rotated_squares().collect::<Vec<_>>();
-        assert_eq!(&squares, &[(Position(0, 0), Position(4, 0))]);
+        assert_eq!(
+            &squares,
+            &[(Position { x: 0, y: 0 }, Position { x: 4, y: 0 })]
+        );
     }
 
     #[test]
@@ -457,7 +493,10 @@ mod test {
         let map = Map::parse(CASE_R1_3);
 
         let squares = map.iter_rotated_squares().collect::<Vec<_>>();
-        assert_eq!(&squares, &[(Position(4, 0), Position(2, 4))]);
+        assert_eq!(
+            &squares,
+            &[(Position { x: 4, y: 0 }, Position { x: 2, y: 4 })]
+        );
     }
 
     #[test]
