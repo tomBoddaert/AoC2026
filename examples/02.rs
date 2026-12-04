@@ -1,4 +1,4 @@
-use aoc_2026::read_input;
+use aoc_2026::{colour::Colour, read_input};
 use colored::Colorize;
 
 fn main() {
@@ -24,44 +24,9 @@ fn main() {
     );
 }
 
-const PERIOD: usize = Colour::Violet as usize + 1;
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Colour {
-    Red = 0,
-    Orange = 1,
-    Yellow = 2,
-    Green = 3,
-    Blue = 4,
-    Violet = 5,
-}
-impl Colour {
-    fn from_char(colour: char) -> Self {
-        match colour {
-            'r' => Colour::Red,
-            'o' => Colour::Orange,
-            'y' => Colour::Yellow,
-            'g' => Colour::Green,
-            'b' => Colour::Blue,
-            'v' => Colour::Violet,
-            _ => panic!("invalid colour code '{colour}'"),
-        }
-    }
-
-    fn from_number(number: usize) -> Self {
-        match number {
-            0 => Colour::Red,
-            1 => Colour::Orange,
-            2 => Colour::Yellow,
-            3 => Colour::Green,
-            4 => Colour::Blue,
-            5 => Colour::Violet,
-            _ => panic!("invalid colour number '{number}'"),
-        }
-    }
-
-    fn distance_to_next(self, to: Self) -> usize {
-        PERIOD - sub_mod_period(self as usize, to as usize)
-    }
+const PERIOD: usize = Colour::COUNT;
+fn distance_to_next_colour(from: Colour, to: Colour) -> usize {
+    PERIOD - sub_mod_period(from as usize, to as usize)
 }
 
 // f t s
@@ -88,7 +53,7 @@ fn program_distance(program: &str) -> usize {
 
     for instruction in program.chars().filter(not_newline) {
         let next = Colour::from_char(instruction);
-        distance += current.distance_to_next(next);
+        distance += distance_to_next_colour(current, next);
         current = next;
     }
 

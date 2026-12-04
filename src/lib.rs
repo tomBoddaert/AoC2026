@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub mod colour;
 pub mod parse;
 
 pub fn input_path(id: &str) -> PathBuf {
