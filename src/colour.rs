@@ -10,6 +10,14 @@ pub enum Colour {
 
 impl Colour {
     pub const COUNT: usize = Self::Violet as usize + 1;
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::Red,
+        Self::Orange,
+        Self::Yellow,
+        Self::Green,
+        Self::Blue,
+        Self::Violet,
+    ];
 
     pub fn from_char(colour: char) -> Self {
         match colour {

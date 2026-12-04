@@ -1,13 +1,11 @@
-use std::{
-    fmt,
-    iter::{repeat, repeat_n},
-};
+use std::{convert, fmt, iter::repeat};
 
 use aoc_2026::{colour::Colour, read_input};
 use colored::Colorize;
 
 fn main() {
     let input = read_input("04");
+
     let barcodes = input
         .split('\n')
         .filter(|barcode| !barcode.is_empty())
@@ -21,8 +19,22 @@ fn main() {
         total_instructions += pattern.instructions.len();
     }
     println!(
-        "\ntotal number of instructions: {}",
+        "total number of instructions: {}",
         total_instructions.to_string().green(),
+    );
+
+    // --- Part Two ---
+    let long_input = input.replace('\n', "");
+    let long_barcode = parse_barcode(&long_input);
+    println!(
+        "\nlength of long barcode: {}",
+        long_barcode.len().to_string().blue(),
+    );
+
+    let pattern = Pattern::find_shortest_matching(&long_barcode);
+    println!(
+        "number of instructions for long barcode: {}",
+        pattern.instructions.len().to_string().green(),
     );
 }
 
@@ -40,6 +52,7 @@ impl<I> Pattern<I>
 where
     I: AsRef<[Colour]>,
 {
+    #[expect(dead_code, reason = "left as an explanation of how `Pattern` matches")]
     fn matches(&self, barcode: &[Option<Colour>]) -> bool {
         let instructions = self.instructions.as_ref();
         assert!(!instructions.is_empty());
@@ -51,19 +64,57 @@ where
     }
 }
 impl Pattern<Vec<Colour>> {
-    fn find_shortest_matching(barcode: &[Option<Colour>]) -> Self {
-        let mut counter = PatternCounter::new();
+    fn find_matching_of_length(barcode: &[Option<Colour>], length: usize) -> Option<Self> {
+        let check = |instruction, period, offset| {
+            barcode
+                .iter()
+                .skip(offset)
+                .step_by(period)
+                .all(|c| c.is_none_or(|c| c == instruction))
+        };
 
-        loop {
-            let pattern = counter.next();
-            assert!(pattern.instructions.len() <= barcode.len());
+        assert!(length <= barcode.len());
+        assert_ne!(length, 0);
 
-            if pattern.matches(barcode) {
-                return Pattern {
-                    instructions: counter.instructions,
-                };
-            }
+        // Check if known barcode consistent at pattern length
+        let known = barcode
+            .iter()
+            .enumerate()
+            .take(length)
+            .filter_map(|(i, c)| c.map(|c| (i, c)));
+
+        if !convert::identity(known).all(|(offset, instruction)| check(instruction, length, offset))
+        {
+            return None;
         }
+
+        // Try to fill in the blanks
+        let mut instructions = Vec::new();
+        while instructions.len() < length {
+            if let Some(colour) = barcode[instructions.len()] {
+                // Already checked above
+                instructions.push(colour);
+                continue;
+            }
+
+            // Find matching colour
+            let Some(instruction) = Colour::ALL
+                .into_iter()
+                .find(|&c| check(c, length, instructions.len()))
+            else {
+                // If none match, there is no matching pattern with this length
+                return None;
+            };
+            instructions.push(instruction);
+        }
+
+        Some(Self { instructions })
+    }
+
+    fn find_shortest_matching(barcode: &[Option<Colour>]) -> Self {
+        (1..=barcode.len())
+            .find_map(|length| Self::find_matching_of_length(barcode, length))
+            .expect("failed to find matching pattern (even with length of barcode?)")
     }
 }
 impl<I> fmt::Display for Pattern<I>
@@ -79,42 +130,6 @@ where
             .map(Colour::to_char)
             .collect::<String>();
         f.pad(&s)
-    }
-}
-
-struct PatternCounter {
-    instructions: Vec<Colour>,
-}
-impl PatternCounter {
-    fn new() -> Self {
-        Self {
-            instructions: Vec::new(),
-        }
-    }
-
-    fn next(&mut self) -> Pattern<&'_ [Colour]> {
-        let mut popped = 0;
-
-        loop {
-            let Some(last) = self.instructions.last_mut() else {
-                self.instructions.push(Colour::Red);
-                break;
-            };
-            let new_last = *last as usize + 1;
-
-            if new_last != Colour::COUNT {
-                *last = Colour::from_number(new_last);
-                break;
-            }
-
-            self.instructions.pop();
-            popped += 1;
-        }
-
-        self.instructions.extend(repeat_n(Colour::Red, popped));
-        Pattern {
-            instructions: &self.instructions,
-        }
     }
 }
 
