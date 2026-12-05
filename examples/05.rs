@@ -62,56 +62,73 @@ impl Button {
         separated_list0(character::char(' '), Self::parse).parse_complete(input)
     }
 
-    fn apply(&self, mut input: u64) -> u64 {
+    fn apply(&self, input: u64) -> u64 {
         match *self {
-            Button::Append(value) => {
-                input *= 10u64.pow(digits(value));
-                input += value;
+            Button::Append(value) => Self::append(input, value),
+            Button::Multiply(value) => Self::multiply(input, value),
+            Button::Divide(value) => Self::divide(input, value),
+            Button::Replace(from, to) => Self::replace(input, from, to),
+            Button::Oct => Self::oct(input),
+            Button::Bksp => Self::bksp(input),
+        }
+    }
+
+    fn append(input: u64, value: u64) -> u64 {
+        input * 10u64.pow(digits(value)) + value
+    }
+
+    fn multiply(input: u64, value: u64) -> u64 {
+        input * value
+    }
+
+    fn divide(input: u64, value: u64) -> u64 {
+        input / value
+    }
+
+    // Assumes non-overlapping matches
+    fn replace(mut input: u64, from: u64, to: u64) -> u64 {
+        let input_digits = digits(input);
+        let from_digits = digits(from);
+        let to_digits = digits(to);
+
+        // Iterate over digits, left to right (most -> least significant)
+        let mut start = input_digits;
+        while start >= from_digits {
+            let end = start - from_digits;
+            let start10 = 10u64.pow(start);
+            let end10 = 10u64.pow(end);
+
+            let segment = (input % start10) / end10;
+            if segment != from {
+                start -= 1;
+                continue;
             }
-            Button::Multiply(value) => input *= value,
-            Button::Divide(value) => input /= value,
-            // Assumes non-overlapping matches
-            Button::Replace(from, to) => {
-                let input_digits = digits(input);
-                let from_digits = digits(from);
-                let to_digits = digits(to);
 
-                // Iterate over digits, left to right (most -> least significant)
-                let mut start = input_digits;
-                while start >= from_digits {
-                    let end = start - from_digits;
-                    let start10 = 10u64.pow(start);
-                    let end10 = 10u64.pow(end);
+            let left = input / start10;
+            let right = input % end10;
 
-                    let segment = (input % start10) / end10;
-                    if segment != from {
-                        start -= 1;
-                        continue;
-                    }
-
-                    let left = input / start10;
-                    let right = input % end10;
-
-                    input = left * 10u64.pow(end + to_digits) + to * end10 + right;
-                    start = end;
-                }
-            }
-            Button::Oct => {
-                let mut output = 0;
-
-                let mut digits = 0;
-                while input != 0 {
-                    output += (input % 8) * 10u64.pow(digits);
-                    input /= 8;
-                    digits += 1;
-                }
-
-                input = output;
-            }
-            Button::Bksp => input /= 10,
+            input = left * 10u64.pow(end + to_digits) + to * end10 + right;
+            start = end;
         }
 
         input
+    }
+
+    fn oct(mut input: u64) -> u64 {
+        let mut output = 0;
+
+        let mut digits = 0;
+        while input != 0 {
+            output += (input % 8) * 10u64.pow(digits);
+            input /= 8;
+            digits += 1;
+        }
+
+        output
+    }
+
+    fn bksp(input: u64) -> u64 {
+        input / 10
     }
 }
 
