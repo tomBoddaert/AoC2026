@@ -11,7 +11,7 @@ use crate::input_path;
 
 pub struct LineSeperatedNumbers {}
 
-pub fn line_seperated_numbers<T, E: ParseError<T>>(input: T) -> IResult<T, Vec<u64>, E>
+pub fn line_separated_numbers<T, E: ParseError<T>>(input: T) -> IResult<T, Vec<u64>, E>
 where
     T: Input,
     <T as Input>::Item: AsChar,
@@ -19,7 +19,7 @@ where
     many0((character::u64, character::newline).map(|(n, _)| n)).parse(input)
 }
 
-pub fn line_seperated_numbers_file<P: AsRef<Path>>(path: P) -> Vec<u64> {
+pub fn line_separated_numbers_file<P: AsRef<Path>>(path: P) -> Vec<u64> {
     let path = path.as_ref();
     let bytes = match fs::read(path) {
         Ok(value) => value,
@@ -29,11 +29,11 @@ pub fn line_seperated_numbers_file<P: AsRef<Path>>(path: P) -> Vec<u64> {
         },
     };
 
-    line_seperated_numbers::<_, (_, ErrorKind)>(bytes.as_slice())
+    line_separated_numbers::<_, (_, ErrorKind)>(bytes.as_slice())
         .expect("failed to parse file")
         .1
 }
 
-pub fn line_seperated_numbers_input(id: &str) -> Vec<u64> {
-    line_seperated_numbers_file(input_path(id))
+pub fn line_separated_numbers_input(id: &str) -> Vec<u64> {
+    line_separated_numbers_file(input_path(id))
 }

@@ -4,7 +4,7 @@ use aoc_2026::{n_highest_by_key, n_lowest_by_key, parse};
 use colored::Colorize;
 
 fn main() {
-    let container_ids = parse::line_seperated_numbers_input("01");
+    let container_ids = parse::line_separated_numbers_input("01");
     print!("{} containers", container_ids.len().to_string().blue());
 
     let id_counts = count_ids(&container_ids);
