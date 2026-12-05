@@ -22,13 +22,18 @@ fn main() {
     );
     println!("number of buttons: {}", buttons.len().to_string().blue());
 
-    let reachable = reachable_numbers(3, &buttons);
-    println!(
-        "\nnumber of reachable numbers: {}",
-        reachable.len().to_string().blue(),
-    );
-    let sum = reachable.iter().sum::<u64>();
-    println!("sum of reachable numbers: {}", sum.to_string().green());
+    let reachable_presses = reachable_numbers_in_presses(3, &buttons);
+    println!("\nreachable numbers in 3 presses:");
+    println!("  count: {}", reachable_presses.len().to_string().blue());
+    let sum = reachable_presses.iter().sum::<u64>();
+    println!("  sum: {}", sum.to_string().green());
+
+    // --- Part Two ---
+    let reachable_digits = reachable_numbers_in_digits(4, &buttons);
+    println!("\nreachable numbers in 4 digits:");
+    println!("  count: {}", reachable_digits.len().to_string().blue());
+    let sum = reachable_digits.iter().sum::<u64>();
+    println!("  sum: {}", sum.to_string().green());
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,22 +137,56 @@ impl Button {
     }
 }
 
-fn reachable_numbers(n: usize, buttons: &[Button]) -> HashSet<u64> {
-    let mut all = HashSet::new();
-    all.insert(0);
+fn reachable_numbers_in_presses(n: u32, buttons: &[Button]) -> HashSet<u64> {
+    let mut old = HashSet::new();
+    let mut new = HashSet::new();
+    new.insert(0);
     let mut next = HashSet::new();
 
     for _ in 0..n {
         for (b, v) in buttons
             .iter()
-            .flat_map(|b| all.iter().copied().map(move |v| (b, v)))
+            .flat_map(|b| new.iter().copied().map(move |v| (b, v)))
         {
             next.insert(b.apply(v));
         }
-        all.extend(next.drain());
+
+        old.extend(new.drain());
+        std::mem::swap(&mut new, &mut next);
     }
 
-    all
+    old.extend(&new);
+    old
+}
+
+fn reachable_numbers_in_digits(digits: u32, buttons: &[Button]) -> HashSet<u64> {
+    let threshold = 10u64.pow(digits);
+
+    let mut old = HashSet::new();
+    let mut new = HashSet::new();
+    new.insert(0);
+    let mut next = HashSet::new();
+
+    loop {
+        for (b, v) in buttons
+            .iter()
+            .flat_map(|b| new.iter().copied().map(move |v| (b, v)))
+        {
+            let value = b.apply(v);
+            if value < threshold && !old.contains(&value) && !new.contains(&value) {
+                next.insert(value);
+            }
+        }
+
+        if next.is_empty() {
+            break;
+        }
+        old.extend(new.drain());
+        std::mem::swap(&mut new, &mut next);
+    }
+
+    old.extend(&new);
+    old
 }
 
 fn digits(n: u64) -> u32 {
@@ -160,7 +199,7 @@ mod test {
 
     use nom::error::ErrorKind;
 
-    use crate::{Button, reachable_numbers};
+    use crate::{Button, reachable_numbers_in_digits, reachable_numbers_in_presses};
 
     const INPUT: &str = "[9] [*9] [/2] [1->9] [oct] [bksp]";
     const BUTTONS: [Button; 6] = [
@@ -227,9 +266,16 @@ mod test {
     }
 
     #[test]
-    fn reachable() {
-        let reachable = reachable_numbers(3, &BUTTONS);
+    fn reachable_presses() {
+        let reachable = reachable_numbers_in_presses(3, &BUTTONS);
         let expected = HashSet::from_iter(REACHABLE);
         assert_eq!(reachable, expected);
+    }
+
+    #[test]
+    fn sum_digits() {
+        let reachable = reachable_numbers_in_digits(4, &BUTTONS);
+        let sum = reachable.iter().sum::<u64>();
+        assert_eq!(sum, 35332647);
     }
 }
