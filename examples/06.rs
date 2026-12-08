@@ -158,7 +158,7 @@ struct Size {
 }
 impl Size {
     fn find(graph: &Graph) -> Self {
-        let Some((&top_left, right_down)) = graph.iter().find(|(k, v)| v.len() == 2) else {
+        let Some((&top_left, right_down)) = graph.iter().find(|(_, v)| v.len() == 2) else {
             panic!("no node with connectivity 2 found");
         };
 

@@ -11,7 +11,7 @@ use nom::{
     bytes::complete::{tag, take_while1},
     character::{self, complete},
     combinator::{opt, recognize},
-    multi::{fold_many0, many0},
+    multi::many0,
 };
 
 fn main() {
