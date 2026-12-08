@@ -11,15 +11,29 @@ fn main() {
     let (remaining, (seed, start, length)) = parse_input(&input).expect("failed to parse input");
     assert_eq!(remaining, "\n");
     println!(
-        "input\n  seed:   {}\n  start:  {}\n  length: {}",
+        "seed:   {}\nlength: {}",
         seed.blue(),
-        start.to_string().blue(),
-        length.to_string().blue(),
+        length.to_string().blue()
     );
 
     let password = generate_password(seed, start, length);
-    println!("\npassword: {}", password.green());
+    println!(
+        "\nstart:    {}\npassword: {}",
+        start.to_string().blue(),
+        password.green(),
+    );
+
+    // --- Part Two ---
+    let start = OFFSET + start;
+    let password = generate_password(seed, start, length);
+    println!(
+        "\nstart:    {}\npassword: {}",
+        start.to_string().blue(),
+        password.green(),
+    );
 }
+
+const OFFSET: usize = 100000000000000;
 
 fn parse_seed(input: &str) -> IResult<&str, &str> {
     (tag("Seed: "), take_while1(AsChar::is_alpha))
@@ -48,33 +62,32 @@ fn parse_input(input: &str) -> IResult<&str, (&str, usize, usize)> {
         .parse_complete(input)
 }
 
-fn extend(seed: &str, min_length: usize) -> String {
+fn generate_char(seed: &str, mut i: usize) -> char {
     assert!(seed.is_ascii());
-    let mut extended = seed.as_bytes().to_owned();
-    let mut step = 1;
 
-    while extended.len() < min_length {
-        for i in (0..step).rev() {
-            let c = extended[step + i - 1];
-            extended.push(c);
-        }
-        step += 1;
+    while let Some(extended_i) = i.checked_sub(seed.len()) {
+        let eif = extended_i as f64;
+
+        let span = (((8. * eif + 1.).sqrt() - 1.) / 2.).floor() as usize;
+        let span_start = (span * (span + 1)) / 2;
+        let offset = extended_i - span;
+
+        i = span_start + span - offset;
     }
 
-    String::from_utf8(extended).expect("extended should be ascii")
+    char::from(seed.as_bytes()[i])
 }
 
 fn generate_password(seed: &str, start: usize, length: usize) -> String {
     let start = start.checked_sub(1).expect("start is 1 indexed");
-    let mut full = extend(seed, start + length).into_bytes();
-    full.copy_within(start..(start + length), 0);
-    full.truncate(length);
-    String::from_utf8(full).expect("full should be ascii (from extend)")
+    (start..(start + length))
+        .map(|i| generate_char(seed, i))
+        .collect()
 }
 
 #[cfg(test)]
 mod test {
-    use crate::{extend, generate_password, parse_input};
+    use crate::{OFFSET, generate_char, generate_password, parse_input};
 
     const INPUT: &str = "Seed: abcde
 Password start: 60
@@ -83,6 +96,7 @@ Password length: 8";
     const START: usize = 60;
     const LENGTH: usize = 8;
     const PASSWORD: &str = "dceacbed";
+    const OFFSET_PASSWORD: &str = "edebcaac";
 
     #[test]
     fn parse() {
@@ -96,32 +110,26 @@ Password length: 8";
     }
 
     #[test]
-    fn extend_1() {
-        let expected = "abcdea";
-
-        let extended = extend(SEED, expected.len());
-        assert_eq!(extended, expected);
+    fn char_e0() {
+        let c = generate_char(SEED, SEED.len());
+        assert_eq!(c, 'a');
     }
 
     #[test]
-    fn extend_2() {
-        let expected = "abcdeacb";
-
-        let extended = extend(SEED, expected.len());
-        assert_eq!(extended, expected);
-    }
-
-    #[test]
-    fn extend_11() {
-        let expected = "abcdeacbedccaedebcaecdebcaaccdebcdeaccdebbedeaccdeacbedeaccdceacbedeacc";
-
-        let extended = extend(SEED, expected.len());
-        assert_eq!(extended, expected);
+    fn char_e1() {
+        let c = generate_char(SEED, SEED.len() + 1);
+        assert_eq!(c, 'c');
     }
 
     #[test]
     fn generate() {
         let password = generate_password(SEED, START, LENGTH);
         assert_eq!(&password, PASSWORD);
+    }
+
+    #[test]
+    fn offset_password() {
+        let password = generate_password(SEED, OFFSET + START, LENGTH);
+        assert_eq!(&password, OFFSET_PASSWORD);
     }
 }
