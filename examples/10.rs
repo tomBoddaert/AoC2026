@@ -1,5 +1,6 @@
 use std::{
     collections::{HashMap, HashSet, hash_map},
+    hash::{BuildHasher, Hasher, RandomState},
     ops::Neg,
 };
 
@@ -38,6 +39,16 @@ fn main() {
             .sum();
         product *= sum;
         println!("  {i}: {}", sum.to_string().blue());
+    }
+    println!("  product: {}", product.to_string().green());
+
+    // --- Part Two ---
+    println!("\nrequired broadcast instructions per region");
+    let mut product = 1;
+    for (i, area) in areas.iter().enumerate() {
+        let instructions = area.find_simultaneous_instructions(&mut buffer);
+        product *= u64::from(instructions);
+        println!("  {i}: {}", instructions.to_string().blue());
     }
     println!("  product: {}", product.to_string().green());
 }
@@ -201,6 +212,12 @@ struct Area {
     robot_start: Vec<Position>,
     shelters: Vec<Position>,
 }
+type Buffer = (
+    HashSet<Position>,
+    HashSet<u64>,
+    Vec<Position>,
+    Vec<Position>,
+);
 impl Area {
     fn from_board(board: &Board<'_>) -> Self {
         let mut adjacency = HashMap::new();
@@ -250,8 +267,8 @@ impl Area {
         self.robot_start.len()
     }
 
-    fn new_buffer() -> (HashSet<Position>, Vec<Position>, Vec<Position>) {
-        (HashSet::new(), Vec::new(), Vec::new())
+    fn new_buffer() -> Buffer {
+        (HashSet::new(), HashSet::new(), Vec::new(), Vec::new())
     }
 
     // Although the problem states "Two robots may not simultaneously occupy the
@@ -259,14 +276,10 @@ impl Area {
     // robot-shelter pair are separated in the region by vertical walls of
     // crystals. Therefore, they can never interact, so I don't account for it
     // and stop at the first shelter found.
-    fn find_path_length(
-        &self,
-        buffer: &mut (HashSet<Position>, Vec<Position>, Vec<Position>),
-        robot: usize,
-    ) -> u32 {
+    fn find_path_length(&self, buffer: &mut Buffer, robot: usize) -> u32 {
         assert!(robot < self.robots());
 
-        let (visited, front, next_front) = buffer;
+        let (visited, _, front, next_front) = buffer;
         visited.clear();
         front.clear();
 
@@ -300,6 +313,74 @@ impl Area {
         }
 
         panic!("failed to find path from robot to shelter");
+    }
+
+    fn find_simultaneous_instructions(&self, buffer: &mut Buffer) -> u32 {
+        let (_, visited_states, front_positions, next_front_positions) = buffer;
+        visited_states.clear();
+        front_positions.clear();
+
+        let hash_builder = RandomState::new();
+        let hash_state = |state: &[Position]| {
+            let mut hasher = hash_builder.build_hasher();
+            for &position in state {
+                hasher.write_u16(position.0);
+                hasher.write_u16(position.1);
+            }
+            hasher.finish()
+        };
+
+        let mut instructions = 0;
+        front_positions.extend_from_slice(&self.robot_start);
+
+        while !front_positions.is_empty() {
+            next_front_positions.clear();
+            instructions += 1;
+
+            for (positions, dir) in front_positions
+                .chunks(self.robots())
+                .inspect(|chunk| assert_eq!(chunk.len(), self.robots()))
+                .flat_map(|poss| Dir::ALL.into_iter().map(move |dir| (poss, dir)))
+            {
+                let nfp_len = next_front_positions.len();
+
+                for position in positions {
+                    let edges = self
+                        .adjacency
+                        .get(position)
+                        .expect("position is not connected");
+
+                    // Move if possible
+                    let new_position = if edges & dir as u8 != 0 {
+                        dir.apply(*position)
+                    } else {
+                        *position
+                    };
+                    next_front_positions.push(new_position);
+                }
+
+                let state = &next_front_positions[nfp_len..];
+
+                let hash = hash_state(state);
+                if !visited_states.insert(hash) {
+                    // Already seen this state
+                    next_front_positions.truncate(nfp_len);
+                    continue;
+                }
+
+                // Check if positions are all on shelters
+                if state
+                    .iter()
+                    .all(|position| self.shelters.contains(position))
+                {
+                    return instructions;
+                }
+            }
+
+            std::mem::swap(front_positions, next_front_positions);
+        }
+
+        panic!("failed to find instructions to get all robots to shelter");
     }
 }
 
@@ -454,5 +535,29 @@ mod test {
     fn total_path_length_2() {
         let length = total_path_length(REGION_2);
         assert_eq!(length, 48);
+    }
+
+    fn simultaneous(region: &str) -> u32 {
+        let area = area(region);
+        let mut buffer = Area::new_buffer();
+        area.find_simultaneous_instructions(&mut buffer)
+    }
+
+    #[test]
+    fn simultaneous_0() {
+        let instructions = simultaneous(REGION_0);
+        assert_eq!(instructions, 21);
+    }
+
+    #[test]
+    fn simultaneous_1() {
+        let instructions = simultaneous(REGION_1);
+        assert_eq!(instructions, 16);
+    }
+
+    #[test]
+    fn simultaneous_2() {
+        let instructions = simultaneous(REGION_2);
+        assert_eq!(instructions, 34);
     }
 }
