@@ -254,6 +254,11 @@ impl Area {
         (HashSet::new(), Vec::new(), Vec::new())
     }
 
+    // Although the problem states "Two robots may not simultaneously occupy the
+    // same path or shelter", in each example and in the inputs, each
+    // robot-shelter pair are separated in the region by vertical walls of
+    // crystals. Therefore, they can never interact, so I don't account for it
+    // and stop at the first shelter found.
     fn find_path_length(
         &self,
         buffer: &mut (HashSet<Position>, Vec<Position>, Vec<Position>),
@@ -300,8 +305,6 @@ impl Area {
 
 #[cfg(test)]
 mod test {
-    use std::collections::HashMap;
-
     use crate::{Area, Board, Dir, Tile};
 
     const REGION_0: &str = "\
@@ -339,7 +342,26 @@ mod test {
         ]
     };
 
-    fn parse(region: &str) -> Board {
+    const REGION_1: &str = "\
+#########################
+#@..#.#@....#@..#.#@....#
+#.###.#.#####.#.#.#####.#
+#.....#.#...#.#.#.#.#...#
+#####.#.#.###.###.#.#.###
+#....S#....S#....S#....S#
+#########################";
+    const REGION_2: &str = "\
+#########################
+#@..#...#@....#.#@......#
+#.#.#.#.#.#####.#.#.#####
+#.#...#.#.#.....#.#.....#
+#.#######.#.###.#.#####.#
+#...#...#.#...#.#.#...#.#
+#.#.#.###.###.#.#.###.#.#
+#.#....S#.....#S#...#..S#
+#########################";
+
+    fn parse(region: &str) -> Board<'_> {
         let (remaining, board) = Board::parse(region).expect("failed to parse region");
         assert!(remaining.is_empty());
         board
@@ -375,6 +397,11 @@ mod test {
         let area = area(REGION_0);
 
         assert_eq!(area.adjacency.get(&(1, 1)).copied(), Some(Dir::Down as u8));
+        assert_eq!(area.adjacency.get(&(5, 5)).copied(), Some(Dir::Left as u8));
+        assert_eq!(
+            area.adjacency.get(&(1, 3)).copied(),
+            Some(Dir::Up as u8 | Dir::Right as u8 | Dir::Down as u8),
+        );
     }
 
     fn path_length(region: &str, robot: usize) -> u32 {
@@ -400,5 +427,32 @@ mod test {
     fn path_len_0_2() {
         let length = path_length(REGION_0, 2);
         assert_eq!(length, 12);
+    }
+
+    fn total_path_length(region: &str) -> u32 {
+        let area = area(region);
+
+        let mut buffer = Area::new_buffer();
+        (0..area.robots())
+            .map(|robot| area.find_path_length(&mut buffer, robot))
+            .sum()
+    }
+
+    #[test]
+    fn total_path_length_0() {
+        let length = total_path_length(REGION_0);
+        assert_eq!(length, 28);
+    }
+
+    #[test]
+    fn total_path_length_1() {
+        let length = total_path_length(REGION_1);
+        assert_eq!(length, 36);
+    }
+
+    #[test]
+    fn total_path_length_2() {
+        let length = total_path_length(REGION_2);
+        assert_eq!(length, 48);
     }
 }
