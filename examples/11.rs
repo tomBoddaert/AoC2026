@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use aoc_2026::read_input;
 use colored::Colorize;
 use nom::{IResult, Parser, bytes::complete::tag, character, multi::separated_list0};
@@ -13,6 +15,13 @@ fn main() {
 
     let location = program.execute(2026);
     println!("\n2026 location id: {}", location.to_string().green());
+
+    // --- Part Two ---
+    let inputs = program.reverse(2026);
+    println!(
+        "\nnumber of matching location ids: {}",
+        inputs.len().to_string().green(),
+    );
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +43,13 @@ impl Operation {
             (character::complete::i64, tag(" - acc")).map(|(x, _)| Self::Subtract(x)),
         ))
         .parse(input)
+    }
+
+    fn invert(self, output: i64) -> i64 {
+        match self {
+            Operation::Add(x) => output - x,
+            Operation::Subtract(x) => x - output,
+        }
     }
 }
 
@@ -100,6 +116,25 @@ impl Instruction {
             })
             .parse(input)
     }
+
+    fn reverse(self, output: i64) -> [Option<i64>; 2] {
+        let mut inputs = [None; 2];
+
+        let reversed_input = self.operation.invert(output);
+
+        if let Some(condition) = self.condition {
+            if condition.test(reversed_input) {
+                inputs[0] = Some(reversed_input);
+            }
+            if !condition.test(output) {
+                inputs[1] = Some(output);
+            }
+        } else {
+            inputs[0] = Some(reversed_input);
+        }
+
+        inputs
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,11 +155,30 @@ impl Program {
         }
         acc
     }
+
+    fn reverse(&self, output: i64) -> HashSet<i64> {
+        let mut outputs = HashSet::from([output]);
+        let mut inputs = HashSet::new();
+
+        for instruction in self.instructions.iter().rev() {
+            inputs.clear();
+
+            for &output in &outputs {
+                inputs.extend(instruction.reverse(output).into_iter().flatten());
+            }
+
+            std::mem::swap(&mut outputs, &mut inputs);
+        }
+
+        outputs
+    }
 }
 
 #[cfg(test)]
 mod test {
-    use crate::Program;
+    use std::collections::HashSet;
+
+    use crate::{Condition, Instruction, Operation, Program};
 
     const INPUT: &str = "\
 acc = acc + 48 if acc < 460
@@ -140,6 +194,17 @@ acc = acc + -1 if acc < 2384
 acc = 4769 - acc if acc < 2385
 acc = acc + -359";
 
+    const INSTRUCTION_0: Instruction = Instruction {
+        operation: Operation::Add(5),
+        condition: Some(Condition::GreaterThan(0)),
+    };
+
+    const REVERSE_INPUTS: [i64; 40] = [
+        412, 415, 416, 421, 422, 423, 424, 429, 430, 433, 438, 441, 442, 447, 448, 449, 450, 455,
+        456, 459, 460, 463, 464, 469, 470, 471, 472, 477, 478, 481, 486, 489, 490, 495, 496, 497,
+        498, 503, 504, 507,
+    ];
+
     fn parse() -> Program {
         let (remaining, program) = Program::parse(INPUT).expect("failed to parse test input");
         assert!(remaining.is_empty());
@@ -151,5 +216,20 @@ acc = acc + -359";
         let program = parse();
         let location = program.execute(2026);
         assert_eq!(location, 3545);
+    }
+
+    #[test]
+    fn reverse_instruction_0() {
+        assert_eq!(INSTRUCTION_0.reverse(-5), [None, Some(-5)]);
+        assert_eq!(INSTRUCTION_0.reverse(2), [None, None]);
+        assert_eq!(INSTRUCTION_0.reverse(10), [Some(5), None]);
+    }
+
+    #[test]
+    fn reverse_2026() {
+        let program = parse();
+        let inputs = program.reverse(2026);
+        let expected = HashSet::from(REVERSE_INPUTS);
+        assert_eq!(inputs, expected);
     }
 }
