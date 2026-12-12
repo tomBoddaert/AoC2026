@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::{collections::BTreeMap, fmt, ops::RangeInclusive};
 
 use aoc_2026::read_input;
 use colored::Colorize;
@@ -18,9 +18,10 @@ fn main() {
 
     // --- Part Two ---
     let inputs = program.reverse(2026);
+    let inputs_count = ranges_count(&inputs);
     println!(
         "\nnumber of matching location ids: {}",
-        inputs.len().to_string().green(),
+        inputs_count.to_string().green(),
     );
 }
 
@@ -45,10 +46,20 @@ impl Operation {
         .parse(input)
     }
 
-    fn invert(self, output: i64) -> i64 {
+    fn invert_range(self, output_range: RangeInclusive<i64>) -> RangeInclusive<i64> {
+        let (start, end) = output_range.into_inner();
+
         match self {
-            Operation::Add(x) => output - x,
-            Operation::Subtract(x) => x - output,
+            Self::Add(x) => (start - x)..=(end - x),
+            Self::Subtract(x) => (x - end)..=(x - start),
+        }
+    }
+}
+impl fmt::Display for Operation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Add(x) => write!(f, "acc + {x}"),
+            Self::Subtract(x) => write!(f, "{x} - acc"),
         }
     }
 }
@@ -86,6 +97,32 @@ impl Condition {
             })
             .parse(input)
     }
+
+    fn met_subrange(self, range: RangeInclusive<i64>) -> Option<RangeInclusive<i64>> {
+        let (start, end) = range.into_inner();
+
+        match self {
+            Self::LessThan(y) => (start < y).then_some(start..=end.min(y - 1)),
+            Self::GreaterThan(y) => (end > y).then_some(start.max(y)..=end),
+        }
+    }
+
+    fn unmet_subrange(self, range: RangeInclusive<i64>) -> Option<RangeInclusive<i64>> {
+        let (start, end) = range.into_inner();
+
+        match self {
+            Self::LessThan(y) => (end >= y).then_some(start.max(y)..=end),
+            Self::GreaterThan(y) => (start <= y).then_some(start..=end.min(y)),
+        }
+    }
+}
+impl fmt::Display for Condition {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::LessThan(y) => write!(f, "if acc < {y}"),
+            Self::GreaterThan(y) => write!(f, "if acc > {y}"),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,23 +154,26 @@ impl Instruction {
             .parse(input)
     }
 
-    fn reverse(self, output: i64) -> [Option<i64>; 2] {
-        let mut inputs = [None; 2];
-
-        let reversed_input = self.operation.invert(output);
+    fn reverse_range(self, output_range: RangeInclusive<i64>) -> [Option<RangeInclusive<i64>>; 2] {
+        let reversed_input = self.operation.invert_range(output_range.clone());
 
         if let Some(condition) = self.condition {
-            if condition.test(reversed_input) {
-                inputs[0] = Some(reversed_input);
-            }
-            if !condition.test(output) {
-                inputs[1] = Some(output);
-            }
+            [
+                condition.unmet_subrange(output_range),
+                condition.met_subrange(reversed_input),
+            ]
         } else {
-            inputs[0] = Some(reversed_input);
+            [None, Some(reversed_input)]
         }
-
-        inputs
+    }
+}
+impl fmt::Display for Instruction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "acc = {}", self.operation)?;
+        if let Some(condition) = self.condition {
+            write!(f, " {condition}")?;
+        }
+        Ok(())
     }
 }
 
@@ -156,29 +196,63 @@ impl Program {
         acc
     }
 
-    fn reverse(&self, output: i64) -> HashSet<i64> {
-        let mut outputs = HashSet::from([output]);
-        let mut inputs = HashSet::new();
+    fn reverse(&self, output: i64) -> BTreeMap<i64, i64> {
+        let mut output_ranges: BTreeMap<i64, i64> = BTreeMap::from([(output, output)]);
+        let mut input_ranges: BTreeMap<i64, i64> = BTreeMap::new();
 
-        for instruction in self.instructions.iter().rev() {
-            inputs.clear();
+        for &instruction in self.instructions.iter().rev() {
+            input_ranges.clear();
 
-            for &output in &outputs {
-                inputs.extend(instruction.reverse(output).into_iter().flatten());
+            let reverse_range = |(start, end): (&i64, &i64)| {
+                instruction
+                    .reverse_range(*start..=*end)
+                    .into_iter()
+                    .flatten()
+            };
+
+            for input in output_ranges.iter().flat_map(reverse_range) {
+                combine_ranges(&mut input_ranges, input);
             }
 
-            std::mem::swap(&mut outputs, &mut inputs);
+            std::mem::swap(&mut input_ranges, &mut output_ranges);
         }
 
-        outputs
+        output_ranges
     }
+}
+
+fn combine_ranges(ranges: &mut BTreeMap<i64, i64>, range: RangeInclusive<i64>) {
+    let (start, end) = range.into_inner();
+
+    let end = ranges
+        .extract_if((start + 1)..=(end + 1), |_, _| true)
+        .map(|(_right_start, right_end)| right_end)
+        .max()
+        .map_or(end, |right_end| end.max(right_end));
+
+    if let Some((_left_start, left_end)) = ranges
+        .range_mut(..=start)
+        .next_back()
+        .filter(|(_, left_end)| **left_end >= start - 1)
+    {
+        *left_end = (*left_end).max(end);
+    } else {
+        ranges.insert(start, end);
+    }
+}
+
+fn ranges_count(ranges: &BTreeMap<i64, i64>) -> u64 {
+    ranges
+        .iter()
+        .map(|(left, right)| (right + 1 - left) as u64)
+        .sum()
 }
 
 #[cfg(test)]
 mod test {
-    use std::collections::HashSet;
+    use std::collections::BTreeMap;
 
-    use crate::{Condition, Instruction, Operation, Program};
+    use crate::{Condition, Instruction, Operation, Program, combine_ranges, ranges_count};
 
     const INPUT: &str = "\
 acc = acc + 48 if acc < 460
@@ -198,11 +272,31 @@ acc = acc + -359";
         operation: Operation::Add(5),
         condition: Some(Condition::GreaterThan(0)),
     };
+    const INSTRUCTION_1: Instruction = Instruction {
+        operation: Operation::Add(5),
+        condition: Some(Condition::LessThan(5)),
+    };
 
-    const REVERSE_INPUTS: [i64; 40] = [
-        412, 415, 416, 421, 422, 423, 424, 429, 430, 433, 438, 441, 442, 447, 448, 449, 450, 455,
-        456, 459, 460, 463, 464, 469, 470, 471, 472, 477, 478, 481, 486, 489, 490, 495, 496, 497,
-        498, 503, 504, 507,
+    const REVERSE_INPUT_RANGES: [(i64, i64); 19] = [
+        (412, 412),
+        (415, 416),
+        (421, 424),
+        (429, 430),
+        (433, 433),
+        (438, 438),
+        (441, 442),
+        (447, 450),
+        (455, 456),
+        (459, 460),
+        (463, 464),
+        (469, 472),
+        (477, 478),
+        (481, 481),
+        (486, 486),
+        (489, 490),
+        (495, 498),
+        (503, 504),
+        (507, 507),
     ];
 
     fn parse() -> Program {
@@ -220,16 +314,61 @@ acc = acc + -359";
 
     #[test]
     fn reverse_instruction_0() {
-        assert_eq!(INSTRUCTION_0.reverse(-5), [None, Some(-5)]);
-        assert_eq!(INSTRUCTION_0.reverse(2), [None, None]);
-        assert_eq!(INSTRUCTION_0.reverse(10), [Some(5), None]);
+        assert_eq!(
+            INSTRUCTION_0.reverse_range(-5..=10),
+            [Some(-5..=0), Some(0..=5)],
+        );
+    }
+
+    #[test]
+    fn reverse_instruction_1() {
+        assert_eq!(
+            INSTRUCTION_1.reverse_range(-5..=10),
+            [Some(5..=10), Some(-10..=4)],
+        );
+
+        assert_eq!(
+            INSTRUCTION_1.reverse_range(6..=6),
+            [Some(6..=6), Some(1..=1)],
+        );
+    }
+
+    #[test]
+    fn combine_ranges_0() {
+        let mut ranges = BTreeMap::from([(0, 0)]);
+        combine_ranges(&mut ranges, 1..=1);
+
+        let expected = BTreeMap::from([(0, 1)]);
+        assert_eq!(ranges, expected);
+    }
+
+    #[test]
+    fn combine_ranges_1() {
+        let mut ranges = BTreeMap::from([(1, 1)]);
+        combine_ranges(&mut ranges, 0..=0);
+
+        let expected = BTreeMap::from([(0, 1)]);
+        assert_eq!(ranges, expected);
+    }
+
+    #[test]
+    fn reverse_instruction_1_program() {
+        let program = Program {
+            instructions: vec![INSTRUCTION_1],
+        };
+
+        assert_eq!(program.reverse(6), BTreeMap::from([(6, 6), (1, 1)]));
     }
 
     #[test]
     fn reverse_2026() {
         let program = parse();
         let inputs = program.reverse(2026);
-        let expected = HashSet::from(REVERSE_INPUTS);
+
+        let expected = BTreeMap::from(REVERSE_INPUT_RANGES);
         assert_eq!(inputs, expected);
+
+        let count = ranges_count(&inputs);
+        assert_eq!(count, 40);
     }
 }
