@@ -128,6 +128,7 @@ impl<'i> Board<'i> {
         let len = input.offset(end);
         let text = input.take(len);
 
+        // TODO: crlf is not used because `nom::character::complete::newline` only matches line feeds
         let crlf = text.contains("\r\n");
         let text = text.as_bytes();
         if crlf {
